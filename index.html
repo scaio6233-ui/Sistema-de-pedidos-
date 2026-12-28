@@ -23,6 +23,7 @@ label{display:block;font-size:13px;color:var(--mu);margin:6px 0}.g{display:grid;
 .entrar img{width:100%;max-width:300px;height:auto}.entrar h1{font-size:22px;margin:18px 0 4px}.entrar p{margin:0 0 20px;color:#667079;font-size:14px}
 .entrar label{text-align:left;color:#667079}.entrar input{background:#fff;color:#262b30;border-color:#dcd9d2;margin-bottom:12px}.entrar button{width:100%;background:#b4531f;border-color:#b4531f;color:#fff}
 body.login header{display:none}
+.aviso{border:1px solid var(--ac);color:var(--ac);border-radius:8px;padding:10px;margin:6px 0;font-size:14px}
 </style></head><body>
 <main id="login" hidden><div class="entrar"><img src="logo.png" alt="Logo Geraldo Representações"><h1>Geraldo Representações</h1><p>Pedidos e orçamentos de material de construção</p><form id="flogin"><label for="senha">Senha de acesso</label><input id="senha" type="password" autocomplete="current-password" required><button class="p">Entrar</button></form></div></main>
 <header><h1>Geraldo Representações</h1><div class="mu" id="st">Carregando…</div><nav id="nav"></nav></header>
@@ -42,6 +43,12 @@ const COLS=['clientes','produtos','docs','marcas'], data={clientes:[],produtos:[
 // rotas por empresa (nome em minúsculas)
 const ROTAS={'mg madeiras':['Rota 262','Rota 381','Rota Grande BH']};
 const rotasDe=e=>ROTAS[String(e||'').trim().toLowerCase()];
+// condições de pagamento: prazos em 30 dias e os equivalentes em 28
+const PRAZOS=['30/45','30/45/60','30/60','30/60/90','30/45/60/75/90','30/60/90/120','30/60/90/105',
+ '28/42','28/42/56','28/56','28/56/84','28/42/56/70/84','28/56/84/112','28/56/84/98'];
+const VISTA=['À vista com 3% de desconto','À vista com 7 dias','À vista com 5% de desconto'];
+const PAGAMENTOS=[...PRAZOS.flatMap(p=>[p+' cheque',p+' boleto']),...VISTA];
+const avisoPag=d=>/^À vista com \d+% de desconto$/.test(d.pag||'')?'O valor do pedido ainda não está com o desconto à vista':'';
 const novo=()=>({empresa:'',cliente:'',itens:[],pag:'',obs:''});
 let drafts={pedido:novo(),orcamento:novo()},tab='pedido',ready=false,open='',ano=today().slice(0,4),mes=today().slice(5,7),armed='',emp='';
 try{Object.assign(drafts,JSON.parse(localStorage.getItem('rascunhos'))||{})}catch(e){}
@@ -91,6 +98,7 @@ function render(){
 function form(t){
  const d=drafts[t],nome=t==='pedido'?'pedido':'orçamento';
  if(!data.marcas.length||!data.clientes.length)return `<section><h2>Comece pelos cadastros</h2><p>Cadastre ao menos uma empresa e um cliente na aba Cadastros.</p></section>`;
+ if(d.pag&&!PAGAMENTOS.includes(d.pag))d.pag='';
  if(!d.empresa&&d.itens.length)d.empresa=d.itens[0].marca;
  const prods=byName(data.produtos.filter(p=>chave(p.marca)===chave(d.empresa||'')));
  return `<section><h2>Novo ${nome}</h2>
@@ -105,7 +113,8 @@ function form(t){
  <button data-a="add">Adicionar item</button></section>
  <section><h2>Itens</h2>${d.itens.map((i,n)=>`<div class="row"><div>${esc(i.nome)}<div class="mu">${esc(i.marca)} · ${i.qtd} ${esc(i.un)} × ${brl(i.preco)}${i.desc?` · -${i.desc}%`:''} = ${brl(sub(i))}${i.freteUn?`<br>Frete: ${i.qtd} × ${brl(i.freteUn)} = ${brl(fr(i))}`:''}</div></div><button data-a="rm" data-v="${n}" aria-label="Remover item">✕</button></div>`).join('')||'<div class="mu">Nenhum item ainda.</div>'}
  <div class="mu" style="text-align:right">Produtos: ${brl(total(d))}<br>Frete: ${brl(frete(d))}</div><div class="tot">${brl(total(d)+frete(d))}</div>
- <label>Condição de pagamento<input data-f="pag" id="pag" value="${esc(d.pag)}" placeholder="Ex.: 30/60 dias"></label>
+ <label>Condição de pagamento<select data-f="pag" id="pag"><option value="">Selecione…</option>${opts(PAGAMENTOS.map(p=>[p,p]),d.pag)}</select></label>
+ ${avisoPag(d)?`<div class="aviso">Observação: ${avisoPag(d)}</div>`:''}
  <label>Observações<textarea data-f="obs" id="obs">${esc(d.obs)}</textarea></label>
  <button class="p" data-a="fim">${t==='pedido'?'Finalizar pedido':'Salvar orçamento'}</button></section>
  ${t==='orcamento'?'<section><h2>Orçamentos salvos</h2>'+lista(data.docs.filter(x=>x.tipo==='orcamento'))+'</section>':''}`;
@@ -114,7 +123,7 @@ function lista(a){
  return [...a].sort((x,y)=>y.num-x.num).map(d=>`<div class="row"><div><b>Nº ${d.num}</b> · ${esc(marcas(d).join(', '))}${d.rota?` · ${esc(d.rota)}`:''}<br>${esc(d.cli.nome)}<div class="mu">${br(d.data)} · Produtos ${brl(total(d))} · Frete ${brl(frete(d))}</div></div><button data-a="open" data-v="${d.id}">${open===d.id?'Fechar':'Abrir'}</button></div>`+(open===d.id?detalhe(d):'')).join('')||'<div class="mu">Nada por aqui ainda.</div>';
 }
 function detalhe(d){
- return `<div class="mu">${d.itens.map(i=>`${i.qtd} ${esc(i.un)} ${esc(i.nome)}: ${brl(sub(i))}${i.freteUn?` + frete ${brl(fr(i))} (${brl(i.freteUn)}/${esc(i.un)})`:''}`).join('<br>')}<br><br>${resumo(d).join('<br>')}</div><div class="acts">
+ return `<div class="mu">${d.itens.map(i=>`${i.qtd} ${esc(i.un)} ${esc(i.nome)}: ${brl(sub(i))}${i.freteUn?` + frete ${brl(fr(i))} (${brl(i.freteUn)}/${esc(i.un)})`:''}`).join('<br>')}<br><br>${resumo(d).join('<br>')}${d.pag?`<br>Pagamento: ${esc(d.pag)}`:''}${avisoPag(d)?`<br><b>Observação: ${avisoPag(d)}</b>`:''}</div><div class="acts">
  ${d.tipo==='pedido'?marcas(d).filter(emailDe).map(m=>`<button class="p" data-a="mail" data-v="${d.id}" data-m="${esc(m)}">${armed===d.id+m?`Confirmar envio para ${esc(emailDe(m))}`:`Enviar e-mail ${esc(m)}${d.enviados?.[m]?' (enviado '+br(d.enviados[m])+')':''}`}</button>`).join(''):''}
  ${marcas(d).map(m=>`<button data-a="pdf" data-v="${d.id}" data-m="${esc(m)}">PDF ${esc(m)}</button><button data-a="copy" data-v="${d.id}" data-m="${esc(m)}">Copiar texto ${esc(m)}</button>`).join('')}
  ${d.tipo==='orcamento'?`<button data-a="pdf" data-v="${d.id}" data-m="">PDF completo (cliente)</button><button data-a="conv" data-v="${d.id}">Virar pedido</button>`:''}
@@ -141,7 +150,7 @@ function cadastros(){
 }
 const titulo=d=>(d.tipo==='pedido'?'Pedido':'Orçamento')+' Nº '+d.num;
 const itensDe=(d,m)=>d.itens.filter(i=>!m||i.marca===m);
-function texto(d,m){const it=itensDe(d,m);return ['Geraldo Representações',`${titulo(d)} - ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,d.rota&&`Rota: ${d.rota}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`,'',...it.map(i=>`${i.cod?i.cod+' - ':''}${i.nome}: ${i.qtd} ${i.un} x ${brl(i.preco)}${i.desc?` (-${i.desc}%)`:''} = ${brl(sub(i))}${i.freteUn?` | Frete: ${brl(i.freteUn)}/${i.un} = ${brl(fr(i))}`:''}`),'',...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`,d.obs&&`Obs.: ${d.obs}`].filter(x=>x||x==='').join('\n')}
+function texto(d,m){const it=itensDe(d,m);return ['Geraldo Representações',`${titulo(d)} - ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,d.rota&&`Rota: ${d.rota}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`,'',...it.map(i=>`${i.cod?i.cod+' - ':''}${i.nome}: ${i.qtd} ${i.un} x ${brl(i.preco)}${i.desc?` (-${i.desc}%)`:''} = ${brl(sub(i))}${i.freteUn?` | Frete: ${brl(i.freteUn)}/${i.un} = ${brl(fr(i))}`:''}`),'',...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`,avisoPag(d)&&`Observação: ${avisoPag(d)}`,d.obs&&`Obs.: ${d.obs}`].filter(x=>x||x==='').join('\n')}
 const logo=new Image();logo.src='logo.png';
 async function montar(d,m){
  const p=new jspdf.jsPDF(),it=itensDe(d,m);
@@ -150,7 +159,7 @@ async function montar(d,m){
  const cab=[`Data: ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,d.rota&&`Rota: ${d.rota}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`].filter(Boolean);
  p.text(cab,14,49);
  p.autoTable({startY:52+cab.length*5,head:[['Código','Produto','Qtd','Un','Preço','Desc.','Total','Frete/un','Frete']],body:it.map(i=>[i.cod,i.nome,i.qtd,i.un,brl(i.preco),i.desc+'%',brl(sub(i)),brl(i.freteUn||0),brl(fr(i))])});
- let y=p.lastAutoTable.finalY+8;const rod=p.splitTextToSize([...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`,d.obs&&`Obs.: ${d.obs}`].filter(Boolean).join('\n'),180);
+ let y=p.lastAutoTable.finalY+8;const rod=p.splitTextToSize([...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`,avisoPag(d)&&`Observação: ${avisoPag(d)}`,d.obs&&`Obs.: ${d.obs}`].filter(Boolean).join('\n'),180);
  for(const l of rod){if(y>285){p.addPage();y=18}p.text(l,14,y);y+=5}
  return p;
 }
@@ -199,7 +208,7 @@ const acts={
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||busy)return;const a=b.dataset.a;if(a!=='del'&&a!=='delc'&&a!=='mail')armed='';busy=true;
  const scroll=scrollY;try{await acts[a](b.dataset.v,b);if(a!=='pdf'&&a!=='copy'){render();scrollTo(0,a==='tab'?0:scroll)}}finally{busy=false}});
 document.addEventListener('input',e=>{const f=e.target.dataset.f;if(f&&drafts[tab]){drafts[tab][f]=e.target.value;keep()}});
-document.addEventListener('change',e=>{if(e.target.id==='ano'){ano=e.target.value;render()}if(e.target.id==='mes'){mes=e.target.value;render()}if(e.target.id==='femp'){emp=e.target.value;render()}if(e.target.id==='emp')render();if(e.target.id==='arq'&&e.target.files[0])restaurar(e.target.files[0])});
+document.addEventListener('change',e=>{if(e.target.id==='ano'){ano=e.target.value;render()}if(e.target.id==='mes'){mes=e.target.value;render()}if(e.target.id==='femp'){emp=e.target.value;render()}if(e.target.id==='emp'||e.target.id==='pag')render();if(e.target.id==='arq'&&e.target.files[0])restaurar(e.target.files[0])});
 async function restaurar(f){
  try{const n=JSON.parse(await f.text());if(!['clientes','produtos','docs'].every(c=>Array.isArray(n[c])))throw 0;n.marcas||=[];
   const linhas=COLS.flatMap(col=>n[col].map(o=>({col,id:o.id,dados:o})));
@@ -210,7 +219,7 @@ async function restaurar(f){
 async function abrir(){
  document.body.classList.remove('login');
  $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
- try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 7'}
+ try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 8'}
  catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
  render();
 }
