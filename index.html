@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pedidos Geraldo</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#b4531f"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="Sistema de pedidos e orçamentos para representante comercial de material de construção. Permite cadastrar clientes e produtos, montar orçamentos e pedidos, gerar PDF por marca e ver relatórios por ano e mês.">
+<style>
+:root{--bg:#f4f3ef;--card:#fff;--tx:#1d2226;--mu:#667079;--ln:#dcd9d2;--ac:#b4531f;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#15171a;--card:#1f2327;--tx:#eceae6;--mu:#9aa3ab;--ln:#343a40;--ac:#e07a3f;--on:#15171a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+main,header{max-width:760px;margin:auto;padding:12px}h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:0 0 8px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}
+button,input,select,textarea{font:inherit;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:10px;width:100%;min-width:0}
+button{cursor:pointer;width:auto}button.p,nav button[aria-selected=true]{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:600}
+nav button{width:100%;padding:10px 2px;font-size:14px}
+section{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mu);margin:6px 0}.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--ln);padding:8px 0}.row>div{min-width:0}
+.mu{color:var(--mu);font-size:13px}.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.tot{font-size:22px;font-weight:700;text-align:right}
+#msg{position:fixed;bottom:12px;left:12px;right:12px;background:var(--tx);color:var(--bg);padding:12px;border-radius:8px;display:none}
+</style></head><body>
+<main id="login" hidden><section><h2>Entrar</h2><form id="flogin"><label>Senha<input id="senha" type="password" autocomplete="current-password" required></label><button class="p">Entrar</button></form></section></main>
+<header><h1>Pedidos · Geraldo Silva</h1><div class="mu" id="st">Carregando…</div><nav id="nav"></nav></header>
+<main id="app"></main><div id="msg" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const brl=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const num=s=>{s=String(s).trim();if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return +s||0};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>new Date().toLocaleDateString('sv');
+const br=d=>d.split('-').reverse().join('/');
+const COLS=['clientes','produtos','docs'], data={clientes:[],produtos:[],docs:[]};
+const novo=()=>({cliente:'',itens:[],pag:'',obs:''});
+let drafts={pedido:novo(),orcamento:novo()},tab='pedido',ready=false,open='',ano=today().slice(0,4),mes=today().slice(5,7),armed='';
+try{Object.assign(drafts,JSON.parse(localStorage.getItem('rascunhos'))||{})}catch(e){}
+const keep=()=>{try{localStorage.setItem('rascunhos',JSON.stringify(drafts))}catch(e){}};
+let tm;function msg(t){$('msg').textContent=t;$('msg').style.display='block';clearTimeout(tm);tm=setTimeout(()=>$('msg').style.display='none',3500)}
+let sb=null;
+async function carregar(){
+ const tudo={clientes:[],produtos:[],docs:[]};
+ for(let i=0;;i+=1000){
+  const {data:r,error}=await sb.from('registros').select('col,dados').order('col').order('id').range(i,i+999);
+  if(error)throw error;
+  r.forEach(x=>tudo[x.col]?.push(x.dados));if(r.length<1000)break}
+ Object.assign(data,tudo);
+}
+async function save(col,o){
+ const linha={col,id:o.id,dados:o};
+ for(let t=0;t<3;t++){
+  const {error}=col==='docs'?await sb.from('registros').insert(linha):await sb.from('registros').upsert(linha);
+  if(!error){const a=data[col],i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o;return true}
+  // número já usado em outro aparelho: atualiza e tenta o próximo
+  if(error.code!=='23505'||col!=='docs')break;
+  try{await carregar()}catch(e){break}
+  o.num=1+Math.max(0,...data.docs.filter(x=>x.tipo===o.tipo).map(x=>x.num));
+ }
+ msg('Não foi possível salvar. Verifique a internet.');return false;
+}
+async function del(col,id){
+ const {data:r,error}=await sb.from('registros').delete().match({col,id}).select('id');
+ if(error||!r.length)return msg('Não foi possível excluir.');
+ data[col]=data[col].filter(x=>x.id!==id);render();
+}
+const total=d=>d.itens.reduce((s,i)=>s+sub(i),0);
+const sub=i=>Math.round(i.qtd*i.preco*(1-i.desc/100)*100)/100;
+const marcas=d=>[...new Set(d.itens.map(i=>i.marca))];
+const opts=(a,sel)=>a.map(([v,t])=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(t)}</option>`).join('');
+const byName=a=>[...a].sort((x,y)=>x.nome.localeCompare(y.nome));
+
+function render(){
+ $('nav').innerHTML=[['pedido','Pedido'],['orcamento','Orçamento'],['rel','Relatório'],['cad','Cadastros']].map(([k,t])=>`<button data-a="tab" data-v="${k}" aria-selected="${tab===k}">${t}</button>`).join('');
+ $('app').innerHTML=!ready?'':tab==='rel'?relatorio():tab==='cad'?cadastros():form(tab);
+}
+function form(t){
+ const d=drafts[t],nome=t==='pedido'?'pedido':'orçamento';
+ if(!data.produtos.length||!data.clientes.length)return `<section><h2>Comece pelos cadastros</h2><p>Cadastre ao menos um cliente e um produto na aba Cadastros.</p><button class="p" data-a="ex">Carregar dados de exemplo</button></section>`;
+ return `<section><h2>Novo ${nome}</h2>
+ <label>Cliente<select id="cli" data-f="cliente"><option value="">Selecione…</option>${opts(byName(data.clientes).map(c=>[c.id,c.nome]),d.cliente)}</select></label>
+ <label>Produto<select id="prod">${opts(byName(data.produtos).map(p=>[p.id,`${p.nome} (${p.marca}) · ${brl(p.preco)}/${p.un}`]))}</select></label>
+ <div class="g"><label>Quantidade<input id="qtd" inputmode="decimal" value="1"></label><label>Desconto %<input id="desc" inputmode="decimal" value="0"></label></div>
+ <button data-a="add">Adicionar item</button></section>
+ <section><h2>Itens</h2>${d.itens.map((i,n)=>`<div class="row"><div>${esc(i.nome)}<div class="mu">${esc(i.marca)} · ${i.qtd} ${esc(i.un)} × ${brl(i.preco)}${i.desc?` · -${i.desc}%`:''} = ${brl(sub(i))}</div></div><button data-a="rm" data-v="${n}" aria-label="Remover item">✕</button></div>`).join('')||'<div class="mu">Nenhum item ainda.</div>'}
+ <div class="tot">${brl(total(d))}</div>
+ <label>Condição de pagamento<input data-f="pag" id="pag" value="${esc(d.pag)}" placeholder="Ex.: 30/60 dias"></label>
+ <label>Observações<textarea data-f="obs" id="obs">${esc(d.obs)}</textarea></label>
+ <button class="p" data-a="fim">${t==='pedido'?'Finalizar pedido':'Salvar orçamento'}</button></section>
+ ${t==='orcamento'?'<section><h2>Orçamentos salvos</h2>'+lista(data.docs.filter(x=>x.tipo==='orcamento'))+'</section>':''}`;
+}
+function lista(a){
+ return [...a].sort((x,y)=>y.num-x.num).map(d=>`<div class="row"><div><b>Nº ${d.num}</b> · ${esc(d.cli.nome)}<div class="mu">${br(d.data)} · ${brl(total(d))}</div></div><button data-a="open" data-v="${d.id}">${open===d.id?'Fechar':'Abrir'}</button></div>`+(open===d.id?detalhe(d):'')).join('')||'<div class="mu">Nada por aqui ainda.</div>';
+}
+function detalhe(d){
+ return `<div class="mu">${d.itens.map(i=>`${i.qtd} ${esc(i.un)} ${esc(i.nome)}: ${brl(sub(i))}`).join('<br>')}</div><div class="acts">
+ ${marcas(d).map(m=>`<button class="p" data-a="pdf" data-v="${d.id}" data-m="${esc(m)}">PDF ${esc(m)}</button><button data-a="copy" data-v="${d.id}" data-m="${esc(m)}">Copiar texto ${esc(m)}</button>`).join('')}
+ ${d.tipo==='orcamento'?`<button data-a="pdf" data-v="${d.id}" data-m="">PDF completo (cliente)</button><button data-a="conv" data-v="${d.id}">Virar pedido</button>`:''}
+ <button data-a="del" data-v="${d.id}">${armed===d.id?'Toque de novo para excluir':'Excluir'}</button></div>`;
+}
+function relatorio(){
+ const ped=data.docs.filter(x=>x.tipo==='pedido');
+ const anos=[...new Set([today().slice(0,4),...ped.map(p=>p.data.slice(0,4))])].sort().reverse();
+ const f=ped.filter(p=>(!ano||p.data.slice(0,4)===ano)&&(!mes||p.data.slice(5,7)===mes));
+ const pm={};f.forEach(p=>p.itens.forEach(i=>pm[i.marca]=(pm[i.marca]||0)+sub(i)));
+ const ms='Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubro Novembro Dezembro'.split(' ');
+ return `<section><div class="g"><label>Ano<select id="ano">${opts([['','Todos'],...anos.map(a=>[a,a])],ano)}</select></label><label>Mês<select id="mes">${opts([['','Todos'],...ms.map((m,i)=>[String(i+1).padStart(2,'0'),m])],mes)}</select></label></div>
+ <div class="tot">${brl(f.reduce((s,p)=>s+total(p),0))}</div><div class="mu" style="text-align:right">${f.length} pedido(s)</div>
+ ${Object.entries(pm).sort((a,b)=>b[1]-a[1]).map(([m,v])=>`<div class="row"><div>${esc(m)}</div><b>${brl(v)}</b></div>`).join('')}</section><section><h2>Pedidos</h2>${lista(f)}</section>`;
+}
+function cadastros(){
+ const item=(c,o,info)=>`<div class="row"><div>${esc(o.nome)}<div class="mu">${esc(info)}</div></div><button data-a="delc" data-c="${c}" data-v="${o.id}">${armed===o.id?'Confirmar':'Excluir'}</button></div>`;
+ return `<section><h2>Novo cliente</h2><label>Nome<input id="c_nome"></label><div class="g"><label>CNPJ<input id="c_cnpj"></label><label>Cidade<input id="c_cid"></label></div><button class="p" data-a="cli">Salvar cliente</button>${byName(data.clientes).map(c=>item('clientes',c,[c.cnpj,c.cidade].filter(Boolean).join(' · '))).join('')}</section>
+ <section><h2>Novo produto</h2><label>Nome<input id="p_nome"></label><div class="g"><label>Marca<input id="p_marca"></label><label>Código<input id="p_cod"></label><label>Unidade<input id="p_un" value="un"></label><label>Preço (R$)<input id="p_preco" inputmode="decimal"></label></div><button class="p" data-a="prd">Salvar produto</button>${byName(data.produtos).map(p=>item('produtos',p,`${p.marca} · ${brl(p.preco)}/${p.un}`)).join('')}</section>
+ <section><h2>Cópia de segurança</h2><div class="mu">Os dados ficam no banco online. Baixe uma cópia de vez em quando.</div><div class="acts"><button data-a="bkp">Baixar cópia</button></div><label>Restaurar cópia (adiciona e atualiza os registros)<input type="file" id="arq" accept=".json"></label></section>
+ <section><button data-a="sair">Sair da conta</button></section>`;
+}
+const titulo=d=>(d.tipo==='pedido'?'Pedido':'Orçamento')+' Nº '+d.num;
+const itensDe=(d,m)=>d.itens.filter(i=>!m||i.marca===m);
+function texto(d,m){const it=itensDe(d,m);return [`${titulo(d)} - ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`,'',...it.map(i=>`${i.cod?i.cod+' - ':''}${i.nome}: ${i.qtd} ${i.un} x ${brl(i.preco)}${i.desc?` (-${i.desc}%)`:''} = ${brl(sub(i))}`),'',`Total: ${brl(total({itens:it}))}`,d.pag&&`Pagamento: ${d.pag}`,d.obs&&`Obs.: ${d.obs}`].filter(x=>x||x==='').join('\n')}
+async function pdf(d,m){
+ if(!window.jspdf){msg('PDF indisponível aqui. Use "Copiar texto".');return}
+ const p=new jspdf.jsPDF(),it=itensDe(d,m);p.setFontSize(16);p.text(titulo(d),14,18);p.setFontSize(10);
+ const cab=[`Data: ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`].filter(Boolean);
+ p.text(cab,14,27);
+ p.autoTable({startY:30+cab.length*5,head:[['Código','Produto','Qtd','Un','Preço','Desc.','Total']],body:it.map(i=>[i.cod,i.nome,i.qtd,i.un,brl(i.preco),i.desc+'%',brl(sub(i))])});
+ let y=p.lastAutoTable.finalY+8;const rod=p.splitTextToSize([`Total: ${brl(total({itens:it}))}`,d.pag&&`Pagamento: ${d.pag}`,d.obs&&`Obs.: ${d.obs}`].filter(Boolean).join('\n'),180);
+ for(const l of rod){if(y>285){p.addPage();y=18}p.text(l,14,y);y+=5}
+ try{p.save(`${d.tipo}-${d.num}${m?'-'+m.replace(/[^\p{L}\p{N}]+/gu,'-'):''}.pdf`)}catch(e){msg('Download não concluído.')}
+}
+const val=id=>$(id).value.trim();
+let busy=false;
+const acts={
+ tab:v=>{tab=v;open=''},
+ add:()=>{const p=data.produtos.find(x=>x.id===val('prod')),qtd=num(val('qtd')),desc=num(val('desc'));if(!p||qtd<=0||desc<0||desc>100)return msg('Confira quantidade e desconto.');drafts[tab].itens.push({nome:p.nome,marca:p.marca,cod:p.cod,un:p.un,preco:p.preco,qtd,desc});keep()},
+ rm:v=>{drafts[tab].itens.splice(+v,1);keep()},
+ fim:async()=>{const t=tab,d=drafts[t],c=data.clientes.find(x=>x.id===d.cliente);if(!c||!d.itens.length)return msg('Escolha o cliente e adicione itens.');
+  const num_=1+Math.max(0,...data.docs.filter(x=>x.tipo===t).map(x=>x.num));
+  const o={id:uid(),tipo:t,num:num_,data:today(),cli:{nome:c.nome,cnpj:c.cnpj,cidade:c.cidade},itens:d.itens,pag:d.pag,obs:d.obs};
+  if(await save('docs',o)){drafts[t]=novo();keep();open=o.id;if(t==='pedido'){tab='rel';ano=o.data.slice(0,4);mes=o.data.slice(5,7)}msg(titulo(o)+' salvo.')}},
+ open:v=>{open=open===v?'':v},
+ conv:v=>{const d=data.docs.find(x=>x.id===v),c=data.clientes.find(x=>x.nome===d.cli.nome);drafts.pedido={cliente:c?c.id:'',itens:d.itens.map(i=>({...i})),pag:d.pag,obs:d.obs};keep();tab='pedido';msg('Revise e finalize o pedido.')},
+ pdf:(v,b)=>pdf(data.docs.find(x=>x.id===v),b.dataset.m),
+ copy:async(v,b)=>{try{await navigator.clipboard.writeText(texto(data.docs.find(x=>x.id===v),b.dataset.m));msg('Texto copiado. Cole no WhatsApp ou e-mail.')}catch(e){msg('Não foi possível copiar.')}},
+ del:async v=>{if(armed!==v){armed=v;return}armed='';await del('docs',v)},
+ delc:async(v,b)=>{if(armed!==v){armed=v;return}armed='';await del(b.dataset.c,v)},
+ cli:async()=>{if(!val('c_nome'))return msg('Informe o nome.');await save('clientes',{id:uid(),nome:val('c_nome'),cnpj:val('c_cnpj'),cidade:val('c_cid')})&&msg('Cliente salvo.')},
+ prd:async()=>{if(!val('p_nome')||!val('p_marca')||num(val('p_preco'))<=0)return msg('Informe nome, marca e preço.');await save('produtos',{id:uid(),nome:val('p_nome'),marca:val('p_marca'),cod:val('p_cod'),un:val('p_un')||'un',preco:num(val('p_preco'))})&&msg('Produto salvo.')},
+ sair:async()=>{await sb.auth.signOut();localStorage.removeItem('rascunhos');location.reload()},
+ bkp:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=`backup-pedidos-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)},
+ ex:async()=>{if(!data.clientes.length)await save('clientes',{id:uid(),nome:'Cliente Exemplo',cnpj:'',cidade:'Cidade Exemplo'});if(!data.produtos.length)for(const [nome,marca,un,preco] of [['Cimento 50 kg (exemplo)','Marca A','sc',38.9],['Argamassa 20 kg (exemplo)','Marca A','sc',21.5],['Tubo PVC 100 mm (exemplo)','Marca B','br',72]])await save('produtos',{id:uid(),nome,marca,un,preco,cod:''})}
+};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||busy)return;const a=b.dataset.a;if(a!=='del'&&a!=='delc')armed='';busy=true;
+ const scroll=scrollY;try{await acts[a](b.dataset.v,b);if(a!=='pdf'&&a!=='copy'){render();scrollTo(0,a==='tab'?0:scroll)}}finally{busy=false}});
+document.addEventListener('input',e=>{const f=e.target.dataset.f;if(f&&drafts[tab]){drafts[tab][f]=e.target.value;keep()}});
+document.addEventListener('change',e=>{if(e.target.id==='ano'){ano=e.target.value;render()}if(e.target.id==='mes'){mes=e.target.value;render()}if(e.target.id==='arq'&&e.target.files[0])restaurar(e.target.files[0])});
+async function restaurar(f){
+ try{const n=JSON.parse(await f.text());if(!COLS.every(c=>Array.isArray(n[c])))throw 0;
+  const linhas=COLS.flatMap(col=>n[col].map(o=>({col,id:o.id,dados:o})));
+  const {error}=await sb.from('registros').upsert(linhas);if(error)throw error;
+  await carregar();render();msg('Cópia restaurada.')}
+ catch(e){msg('Não foi possível restaurar a cópia.')}
+}
+async function abrir(){
+ $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
+ try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados'}
+ catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
+ render();
+}
+function pedirLogin(){$('login').hidden=false;$('nav').hidden=true;$('app').hidden=true;$('st').textContent=''}
+$('flogin').addEventListener('submit',async e=>{e.preventDefault();
+ const {error}=await sb.auth.signInWithPassword({email:window.CONFIG.email,password:$('senha').value});
+ if(error)return msg('Não foi possível entrar. Confira a senha e a internet.');
+ $('senha').value='';abrir()});
+document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&ready&&tab==='rel'){try{await carregar();render()}catch(e){}}});
+(async()=>{
+ const c=window.CONFIG||{};
+ if(!window.supabase||!c.url?.startsWith('https://')){$('nav').hidden=true;$('st').textContent=window.supabase?'Falta configurar o arquivo config.js.':'Sem internet: não foi possível conectar.';return}
+ sb=window.supabase.createClient(c.url,c.chave);
+ const {data:{session}}=await sb.auth.getSession();
+ session?abrir():pedirLogin();
+})();
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+</script></body></html>
