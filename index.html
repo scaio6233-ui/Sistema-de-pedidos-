@@ -129,8 +129,8 @@ function lista(a){
 function detalhe(d){
  return `<div class="mu">${d.itens.map(i=>`${i.qtd} ${esc(i.un)} ${esc(i.nome)}: ${brl(sub(i))}${i.freteUn?` + frete ${brl(fr(i))} (${brl(i.freteUn)}/${esc(i.un)})`:''}`).join('<br>')}<br><br>${d.cli.cnpj?`CNPJ: ${esc(d.cli.cnpj)}<br>`:''}${resumo(d).join('<br>')}${d.pag?`<br>Pagamento: ${esc(d.pag)}`:''}${avisoPag(d)?`<br><b>Observação: ${avisoPag(d)}</b>`:''}</div><div class="acts">
  ${d.tipo==='pedido'?marcas(d).filter(emailDe).map(m=>`<button class="p" data-a="mail" data-v="${d.id}" data-m="${esc(m)}">${armed===d.id+m?`Confirmar envio para ${esc(emailDe(m))}`:`Enviar e-mail ${esc(m)}${d.enviados?.[m]?' (enviado '+br(d.enviados[m])+')':''}`}</button>`).join(''):''}
- ${marcas(d).map(m=>`<button data-a="pdf" data-v="${d.id}" data-m="${esc(m)}">PDF ${esc(m)}</button><button data-a="copy" data-v="${d.id}" data-m="${esc(m)}">Copiar texto ${esc(m)}</button>`).join('')}
- ${d.tipo==='orcamento'?`<button data-a="pdf" data-v="${d.id}" data-m="">PDF completo (cliente)</button><button data-a="conv" data-v="${d.id}">Virar pedido</button>`:''}
+ ${marcas(d).map(m=>`<button data-a="pdf" data-v="${d.id}" data-m="${esc(m)}">Baixar PDF ${esc(m)}</button><button data-a="zap" data-v="${d.id}" data-m="${esc(m)}">WhatsApp ${esc(m)}</button><button data-a="copy" data-v="${d.id}" data-m="${esc(m)}">Copiar texto ${esc(m)}</button>`).join('')}
+ ${d.tipo==='orcamento'?`<button data-a="pdf" data-v="${d.id}" data-m="">Baixar PDF completo (cliente)</button><button data-a="zap" data-v="${d.id}" data-m="">WhatsApp completo (cliente)</button><button data-a="conv" data-v="${d.id}">Virar pedido</button>`:''}
  <button data-a="del" data-v="${d.id}">${armed===d.id?'Toque de novo para excluir':'Excluir'}</button></div>`;
 }
 function relatorio(){
@@ -182,6 +182,17 @@ async function pdf(d,m){
  if(!window.jspdf)return msg('PDF indisponível aqui. Use "Copiar texto".');
  try{(await montar(d,m)).save(nomePdf(d,m))}catch(e){msg('Download não concluído.')}
 }
+async function compartilhar(d,m){
+ if(!window.jspdf)return msg('PDF indisponível. Verifique a internet.');
+ try{
+  const p=await montar(d,m),f=new File([p.output('blob')],nomePdf(d,m),{type:'application/pdf'});
+  if(!navigator.canShare?.({files:[f]})){p.save(f.name);return msg('Este navegador não compartilha arquivos. PDF baixado: anexe no WhatsApp.')}
+  await navigator.share({files:[f]});
+ }catch(e){
+  if(e.name==='AbortError')return;
+  msg(e.name==='NotAllowedError'?'Toque em WhatsApp novamente.':'Não foi possível compartilhar. Use "Baixar PDF".');
+ }
+}
 async function enviar(d,m){
  if(!window.jspdf)return msg('PDF indisponível. Verifique a internet.');
  msg('Enviando…');
@@ -210,6 +221,7 @@ const acts={
  pdf:(v,b)=>pdf(data.docs.find(x=>x.id===v),b.dataset.m),
  mail:async(v,b)=>{const d=data.docs.find(x=>x.id===v),m=b.dataset.m;if(!emailDe(m)){tab='cad';return msg('Cadastre o e-mail da empresa '+m+'.')}if(armed!==v+m){armed=v+m;return}armed='';await enviar(d,m)},
  mrc:async()=>{const nome=val('m_nome'),email=val('m_email');if(!nome||(email&&!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)))return msg('Informe o nome e, se houver, um e-mail válido.');const a=data.marcas.find(x=>chave(x.nome)===chave(nome));await save('marcas',{id:a?a.id:uid(),nome,email})&&msg('Empresa salva.')},
+ zap:(v,b)=>compartilhar(data.docs.find(x=>x.id===v),b.dataset.m),
  copy:async(v,b)=>{try{await navigator.clipboard.writeText(texto(data.docs.find(x=>x.id===v),b.dataset.m));msg('Texto copiado. Cole no WhatsApp ou e-mail.')}catch(e){msg('Não foi possível copiar.')}},
  del:async v=>{if(armed!==v){armed=v;return}armed='';await del('docs',v)},
  delc:async(v,b)=>{if(armed!==v){armed=v;return}armed='';await del(b.dataset.c,v)},
@@ -220,7 +232,7 @@ const acts={
  ex:async()=>{if(!data.clientes.length)await save('clientes',{id:uid(),nome:'Cliente Exemplo',cnpj:'',cidade:'Cidade Exemplo'});if(!data.produtos.length)for(const [nome,marca,un,preco] of [['Cimento 50 kg (exemplo)','Marca A','sc',38.9],['Argamassa 20 kg (exemplo)','Marca A','sc',21.5],['Tubo PVC 100 mm (exemplo)','Marca B','br',72]])await save('produtos',{id:uid(),nome,marca,un,preco,cod:''})}
 };
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||busy)return;const a=b.dataset.a;if(a!=='del'&&a!=='delc'&&a!=='mail')armed='';busy=true;
- const scroll=scrollY;try{await acts[a](b.dataset.v,b);if(a!=='pdf'&&a!=='copy'){render();scrollTo(0,a==='tab'?0:scroll)}}finally{busy=false}});
+ const scroll=scrollY;try{await acts[a](b.dataset.v,b);if(a!=='pdf'&&a!=='copy'&&a!=='zap'){render();scrollTo(0,a==='tab'?0:scroll)}}finally{busy=false}});
 document.addEventListener('input',e=>{const f=e.target.dataset.f;if(f&&drafts[tab]){drafts[tab][f]=e.target.value;keep()}});
 document.addEventListener('change',e=>{if(e.target.id==='ano'){ano=e.target.value;render()}if(e.target.id==='prod'){const p=data.produtos.find(x=>x.id===e.target.value);$('novo').hidden=!!p;$('preco').value=p?dec(p.preco):''}if(e.target.id==='mes'){mes=e.target.value;render()}if(e.target.id==='femp'){emp=e.target.value;render()}if(e.target.id==='cli'){drafts[tab].cnpj=data.clientes.find(c=>c.id===e.target.value)?.cnpj||'';$('cnpj').value=drafts[tab].cnpj;keep()}if(e.target.id==='emp'||e.target.id==='pag')render();if(e.target.id==='arq'&&e.target.files[0])restaurar(e.target.files[0])});
 async function restaurar(f){
@@ -233,7 +245,7 @@ async function restaurar(f){
 async function abrir(){
  document.body.classList.remove('login');
  $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
- try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 13'}
+ try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 14'}
  catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
  render();
 }
