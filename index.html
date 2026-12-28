@@ -106,7 +106,7 @@ function lista(a){
 }
 function detalhe(d){
  return `<div class="mu">${d.itens.map(i=>`${i.qtd} ${esc(i.un)} ${esc(i.nome)}: ${brl(sub(i))}${i.freteUn?` + frete ${brl(fr(i))} (${brl(i.freteUn)}/${esc(i.un)})`:''}`).join('<br>')}<br><br>${resumo(d).join('<br>')}</div><div class="acts">
- ${d.tipo==='pedido'?marcas(d).map(m=>`<button class="p" data-a="mail" data-v="${d.id}" data-m="${esc(m)}">${armed===d.id+m?`Confirmar envio para ${esc(emailDe(m))}`:`Enviar e-mail ${esc(m)}${d.enviados?.[m]?' (enviado '+br(d.enviados[m])+')':''}`}</button>`).join(''):''}
+ ${d.tipo==='pedido'?marcas(d).filter(emailDe).map(m=>`<button class="p" data-a="mail" data-v="${d.id}" data-m="${esc(m)}">${armed===d.id+m?`Confirmar envio para ${esc(emailDe(m))}`:`Enviar e-mail ${esc(m)}${d.enviados?.[m]?' (enviado '+br(d.enviados[m])+')':''}`}</button>`).join(''):''}
  ${marcas(d).map(m=>`<button data-a="pdf" data-v="${d.id}" data-m="${esc(m)}">PDF ${esc(m)}</button><button data-a="copy" data-v="${d.id}" data-m="${esc(m)}">Copiar texto ${esc(m)}</button>`).join('')}
  ${d.tipo==='orcamento'?`<button data-a="pdf" data-v="${d.id}" data-m="">PDF completo (cliente)</button><button data-a="conv" data-v="${d.id}">Virar pedido</button>`:''}
  <button data-a="del" data-v="${d.id}">${armed===d.id?'Toque de novo para excluir':'Excluir'}</button></div>`;
@@ -123,9 +123,9 @@ function relatorio(){
 }
 function cadastros(){
  const item=(c,o,info)=>`<div class="row"><div>${esc(o.nome)}<div class="mu">${esc(info)}</div></div><button data-a="delc" data-c="${c}" data-v="${o.id}">${armed===o.id?'Confirmar':'Excluir'}</button></div>`;
- return `<section><h2>E-mail das empresas</h2><div class="g"><label>Marca<input id="m_nome" list="lm"></label><label>E-mail<input id="m_email" type="email" autocapitalize="none"></label></div><datalist id="lm">${[...new Set(data.produtos.map(p=>p.marca))].map(m=>`<option value="${esc(m)}">`).join('')}</datalist><button class="p" data-a="mrc">Salvar e-mail</button>${byName(data.marcas).map(m=>item('marcas',m,m.email)).join('')}</section>
+ return `<section><h2>Empresas</h2><div class="g"><label>Empresa<input id="m_nome"></label><label>E-mail (opcional)<input id="m_email" type="email" autocapitalize="none"></label></div><button class="p" data-a="mrc">Salvar empresa</button><div class="mu">Para trocar o e-mail, salve de novo com o mesmo nome.</div>${byName(data.marcas).map(m=>item('marcas',m,m.email||'Sem e-mail (envio manual)')).join('')}</section>
  <section><h2>Novo cliente</h2><label>Nome<input id="c_nome"></label><div class="g"><label>CNPJ<input id="c_cnpj"></label><label>Cidade<input id="c_cid"></label></div><button class="p" data-a="cli">Salvar cliente</button>${byName(data.clientes).map(c=>item('clientes',c,[c.cnpj,c.cidade].filter(Boolean).join(' · '))).join('')}</section>
- <section><h2>Novo produto</h2><label>Nome<input id="p_nome"></label><div class="g"><label>Marca<input id="p_marca"></label><label>Código<input id="p_cod"></label><label>Unidade<input id="p_un" value="un"></label><label>Preço (R$)<input id="p_preco" inputmode="decimal"></label></div><button class="p" data-a="prd">Salvar produto</button>${byName(data.produtos).map(p=>item('produtos',p,`${p.marca} · ${brl(p.preco)}/${p.un}`)).join('')}</section>
+ <section><h2>Novo produto</h2><label>Nome<input id="p_nome"></label><div class="g"><label>Empresa<select id="p_marca"><option value="">Selecione…</option>${opts(byName(data.marcas).map(m=>[m.nome,m.nome]))}</select></label><label>Código<input id="p_cod"></label><label>Unidade<input id="p_un" value="un"></label><label>Preço (R$)<input id="p_preco" inputmode="decimal"></label></div><button class="p" data-a="prd">Salvar produto</button>${byName(data.produtos).map(p=>item('produtos',p,`${p.marca} · ${brl(p.preco)}/${p.un}`)).join('')}</section>
  <section><h2>Cópia de segurança</h2><div class="mu">Os dados ficam no banco online. Baixe uma cópia de vez em quando.</div><div class="acts"><button data-a="bkp">Baixar cópia</button></div><label>Restaurar cópia (adiciona e atualiza os registros)<input type="file" id="arq" accept=".json"></label></section>
  <section><button data-a="sair">Sair da conta</button></section>`;
 }
@@ -175,12 +175,12 @@ const acts={
  conv:v=>{const d=data.docs.find(x=>x.id===v),c=data.clientes.find(x=>x.nome===d.cli.nome);drafts.pedido={cliente:c?c.id:'',itens:d.itens.map(i=>({...i})),pag:d.pag,obs:d.obs};keep();tab='pedido';msg('Revise e finalize o pedido.')},
  pdf:(v,b)=>pdf(data.docs.find(x=>x.id===v),b.dataset.m),
  mail:async(v,b)=>{const d=data.docs.find(x=>x.id===v),m=b.dataset.m;if(!emailDe(m)){tab='cad';return msg('Cadastre o e-mail da empresa '+m+'.')}if(armed!==v+m){armed=v+m;return}armed='';await enviar(d,m)},
- mrc:async()=>{const nome=val('m_nome'),email=val('m_email');if(!nome||!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email))return msg('Informe a marca e um e-mail válido.');const a=data.marcas.find(x=>chave(x.nome)===chave(nome));await save('marcas',{id:a?a.id:uid(),nome,email})&&msg('E-mail salvo.')},
+ mrc:async()=>{const nome=val('m_nome'),email=val('m_email');if(!nome||(email&&!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)))return msg('Informe o nome e, se houver, um e-mail válido.');const a=data.marcas.find(x=>chave(x.nome)===chave(nome));await save('marcas',{id:a?a.id:uid(),nome,email})&&msg('Empresa salva.')},
  copy:async(v,b)=>{try{await navigator.clipboard.writeText(texto(data.docs.find(x=>x.id===v),b.dataset.m));msg('Texto copiado. Cole no WhatsApp ou e-mail.')}catch(e){msg('Não foi possível copiar.')}},
  del:async v=>{if(armed!==v){armed=v;return}armed='';await del('docs',v)},
  delc:async(v,b)=>{if(armed!==v){armed=v;return}armed='';await del(b.dataset.c,v)},
  cli:async()=>{if(!val('c_nome'))return msg('Informe o nome.');await save('clientes',{id:uid(),nome:val('c_nome'),cnpj:val('c_cnpj'),cidade:val('c_cid')})&&msg('Cliente salvo.')},
- prd:async()=>{if(!val('p_nome')||!val('p_marca')||num(val('p_preco'))<=0)return msg('Informe nome, marca e preço.');await save('produtos',{id:uid(),nome:val('p_nome'),marca:val('p_marca'),cod:val('p_cod'),un:val('p_un')||'un',preco:num(val('p_preco'))})&&msg('Produto salvo.')},
+ prd:async()=>{if(!val('p_nome')||!val('p_marca')||num(val('p_preco'))<=0)return msg('Informe nome, empresa e preço.');await save('produtos',{id:uid(),nome:val('p_nome'),marca:val('p_marca'),cod:val('p_cod'),un:val('p_un')||'un',preco:num(val('p_preco'))})&&msg('Produto salvo.')},
  sair:async()=>{await sb.auth.signOut();localStorage.removeItem('rascunhos');location.reload()},
  bkp:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=`backup-pedidos-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)},
  ex:async()=>{if(!data.clientes.length)await save('clientes',{id:uid(),nome:'Cliente Exemplo',cnpj:'',cidade:'Cidade Exemplo'});if(!data.produtos.length)for(const [nome,marca,un,preco] of [['Cimento 50 kg (exemplo)','Marca A','sc',38.9],['Argamassa 20 kg (exemplo)','Marca A','sc',21.5],['Tubo PVC 100 mm (exemplo)','Marca B','br',72]])await save('produtos',{id:uid(),nome,marca,un,preco,cod:''})}
@@ -199,7 +199,7 @@ async function restaurar(f){
 async function abrir(){
  document.body.classList.remove('login');
  $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
- try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 4'}
+ try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 5'}
  catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
  render();
 }
