@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pedidos Geraldo</title>
+<title>Geraldo Representações</title>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#b4531f"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="Sistema de pedidos e orçamentos para representante comercial de material de construção. Permite cadastrar clientes e produtos, montar orçamentos e pedidos, gerar PDF por marca e ver relatórios por ano e mês.">
 <style>
@@ -18,9 +18,14 @@ label{display:block;font-size:13px;color:var(--mu);margin:6px 0}.g{display:grid;
 .row{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--ln);padding:8px 0}.row>div{min-width:0}
 .mu{color:var(--mu);font-size:13px}.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.tot{font-size:22px;font-weight:700;text-align:right}
 #msg{position:fixed;bottom:12px;left:12px;right:12px;background:var(--tx);color:var(--bg);padding:12px;border-radius:8px;display:none}
+#login{min-height:100dvh;display:flex;align-items:center;justify-content:center}#login[hidden]{display:none}
+.entrar{background:#fff;color:#262b30;width:100%;max-width:380px;border-radius:20px;border-top:8px solid #b4531f;padding:28px 22px;text-align:center;box-shadow:0 8px 30px #0003}
+.entrar img{width:100%;max-width:300px;height:auto}.entrar h1{font-size:22px;margin:18px 0 4px}.entrar p{margin:0 0 20px;color:#667079;font-size:14px}
+.entrar label{text-align:left;color:#667079}.entrar input{background:#fff;color:#262b30;border-color:#dcd9d2;margin-bottom:12px}.entrar button{width:100%;background:#b4531f;border-color:#b4531f;color:#fff}
+body.login header{display:none}
 </style></head><body>
-<main id="login" hidden><section><h2>Entrar</h2><form id="flogin"><label>Senha<input id="senha" type="password" autocomplete="current-password" required></label><button class="p">Entrar</button></form></section></main>
-<header><h1>Pedidos · Geraldo Silva</h1><div class="mu" id="st">Carregando…</div><nav id="nav"></nav></header>
+<main id="login" hidden><div class="entrar"><img src="logo.png" alt="Logo Geraldo Representações"><h1>Geraldo Representações</h1><p>Pedidos e orçamentos de material de construção</p><form id="flogin"><label for="senha">Senha de acesso</label><input id="senha" type="password" autocomplete="current-password" required><button class="p">Entrar</button></form></div></main>
+<header><h1>Geraldo Representações</h1><div class="mu" id="st">Carregando…</div><nav id="nav"></nav></header>
 <main id="app"></main><div id="msg" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
@@ -118,13 +123,16 @@ function cadastros(){
 }
 const titulo=d=>(d.tipo==='pedido'?'Pedido':'Orçamento')+' Nº '+d.num;
 const itensDe=(d,m)=>d.itens.filter(i=>!m||i.marca===m);
-function texto(d,m){const it=itensDe(d,m);return [`${titulo(d)} - ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`,'',...it.map(i=>`${i.cod?i.cod+' - ':''}${i.nome}: ${i.qtd} ${i.un} x ${brl(i.preco)}${i.desc?` (-${i.desc}%)`:''} = ${brl(sub(i))}`),'',`Total: ${brl(total({itens:it}))}`,d.pag&&`Pagamento: ${d.pag}`,d.obs&&`Obs.: ${d.obs}`].filter(x=>x||x==='').join('\n')}
+function texto(d,m){const it=itensDe(d,m);return ['Geraldo Representações',`${titulo(d)} - ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`,'',...it.map(i=>`${i.cod?i.cod+' - ':''}${i.nome}: ${i.qtd} ${i.un} x ${brl(i.preco)}${i.desc?` (-${i.desc}%)`:''} = ${brl(sub(i))}`),'',`Total: ${brl(total({itens:it}))}`,d.pag&&`Pagamento: ${d.pag}`,d.obs&&`Obs.: ${d.obs}`].filter(x=>x||x==='').join('\n')}
+const logo=new Image();logo.src='logo.png';
 async function pdf(d,m){
  if(!window.jspdf){msg('PDF indisponível aqui. Use "Copiar texto".');return}
- const p=new jspdf.jsPDF(),it=itensDe(d,m);p.setFontSize(16);p.text(titulo(d),14,18);p.setFontSize(10);
+ const p=new jspdf.jsPDF(),it=itensDe(d,m);
+ try{await logo.decode();p.addImage(logo,'PNG',14,8,62,62*logo.naturalHeight/logo.naturalWidth)}catch(e){msg('Logo não carregou; PDF gerado sem ela.')}
+ p.setFontSize(16);p.text(titulo(d),14,40);p.setFontSize(10);
  const cab=[`Data: ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`].filter(Boolean);
- p.text(cab,14,27);
- p.autoTable({startY:30+cab.length*5,head:[['Código','Produto','Qtd','Un','Preço','Desc.','Total']],body:it.map(i=>[i.cod,i.nome,i.qtd,i.un,brl(i.preco),i.desc+'%',brl(sub(i))])});
+ p.text(cab,14,49);
+ p.autoTable({startY:52+cab.length*5,head:[['Código','Produto','Qtd','Un','Preço','Desc.','Total']],body:it.map(i=>[i.cod,i.nome,i.qtd,i.un,brl(i.preco),i.desc+'%',brl(sub(i))])});
  let y=p.lastAutoTable.finalY+8;const rod=p.splitTextToSize([`Total: ${brl(total({itens:it}))}`,d.pag&&`Pagamento: ${d.pag}`,d.obs&&`Obs.: ${d.obs}`].filter(Boolean).join('\n'),180);
  for(const l of rod){if(y>285){p.addPage();y=18}p.text(l,14,y);y+=5}
  try{p.save(`${d.tipo}-${d.num}${m?'-'+m.replace(/[^\p{L}\p{N}]+/gu,'-'):''}.pdf`)}catch(e){msg('Download não concluído.')}
@@ -163,12 +171,13 @@ async function restaurar(f){
  catch(e){msg('Não foi possível restaurar a cópia.')}
 }
 async function abrir(){
+ document.body.classList.remove('login');
  $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
  try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados'}
  catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
  render();
 }
-function pedirLogin(){$('login').hidden=false;$('nav').hidden=true;$('app').hidden=true;$('st').textContent=''}
+function pedirLogin(){document.body.classList.add('login');$('login').hidden=false;$('nav').hidden=true;$('app').hidden=true;$('st').textContent=''}
 $('flogin').addEventListener('submit',async e=>{e.preventDefault();
  const {error}=await sb.auth.signInWithPassword({email:window.CONFIG.email,password:$('senha').value});
  if(error)return msg('Não foi possível entrar. Confira a senha e a internet.');
