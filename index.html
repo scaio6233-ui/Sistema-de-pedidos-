@@ -17,6 +17,7 @@ section{background:var(--card);border:1px solid var(--ln);border-radius:12px;pad
 label{display:block;font-size:13px;color:var(--mu);margin:6px 0}.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .row{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--ln);padding:8px 0}.row>div{min-width:0}
 .mu{color:var(--mu);font-size:13px}.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.tot{font-size:22px;font-weight:700;text-align:right}
+.g[hidden]{display:none}
 #msg{position:fixed;bottom:12px;left:12px;right:12px;background:var(--tx);color:var(--bg);padding:12px;border-radius:8px;display:none}
 #login{min-height:100dvh;display:flex;align-items:center;justify-content:center}#login[hidden]{display:none}
 .entrar{background:#fff;color:#262b30;width:100%;max-width:380px;border-radius:20px;border-top:8px solid #b4531f;padding:28px 22px;text-align:center;box-shadow:0 8px 30px #0003}
@@ -49,6 +50,7 @@ const PRAZOS=['30/45','30/45/60','30/60','30/60/90','30/45/60/75/90','30/60/90/1
 const VISTA=['À vista com 3% de desconto','À vista com 7 dias','À vista com 5% de desconto'];
 const PAGAMENTOS=[...PRAZOS.flatMap(p=>[p+' cheque',p+' boleto']),...VISTA];
 const avisoPag=d=>/^À vista com \d+% de desconto$/.test(d.pag||'')?'O valor do pedido ainda não está com o desconto à vista':'';
+const dec=v=>(+v).toFixed(2).replace('.',',');
 const novo=()=>({empresa:'',cliente:'',itens:[],pag:'',obs:''});
 let drafts={pedido:novo(),orcamento:novo()},tab='pedido',ready=false,open='',ano=today().slice(0,4),mes=today().slice(5,7),armed='',emp='';
 try{Object.assign(drafts,JSON.parse(localStorage.getItem('rascunhos'))||{})}catch(e){}
@@ -106,8 +108,9 @@ function form(t){
  ${d.itens.length?'<div class="mu">Para trocar de empresa, remova os itens.</div>':''}
  ${rotasDe(d.empresa)?`<label>Rota<select id="rota" data-f="rota"><option value="">Selecione…</option>${opts(rotasDe(d.empresa).map(r=>[r,r]),d.rota)}</select></label>`:''}
  <label>Cliente<select id="cli" data-f="cliente"><option value="">Selecione…</option>${opts(byName(data.clientes).map(c=>[c.id,c.nome]),d.cliente)}</select></label>
- <label>Produto<select id="prod">${opts(prods.map(p=>[p.id,`${p.nome} · ${brl(p.preco)}/${p.un}`]))}</select></label>
- ${d.empresa&&!prods.length?'<div class="mu">Nenhum produto cadastrado para esta empresa. Cadastre na aba Cadastros.</div>':''}
+ <label>Produto<select id="prod">${opts([...prods.map(p=>[p.id,`${p.nome} · ${brl(p.preco)}/${p.un}`]),['_novo','➕ Digitar outro produto']])}</select></label>
+ <div id="novo" class="g"${prods.length?' hidden':''}><label>Nome do produto<input id="n_nome"></label><label>Unidade<input id="n_un" value="un"></label></div>
+ <label>Preço unitário (R$)<input id="preco" inputmode="decimal" value="${prods.length?dec(prods[0].preco):''}"></label>
  <div class="g"><label>Quantidade<input id="qtd" inputmode="decimal" value="1"></label><label>Desconto %<input id="desc" inputmode="decimal" value="0"></label></div>
  <label>Frete por unidade (R$)<input id="frete" inputmode="decimal" value="0"></label>
  <button data-a="add">Adicionar item</button></section>
@@ -194,7 +197,7 @@ const val=id=>$(id).value.trim();
 let busy=false;
 const acts={
  tab:v=>{tab=v;open=''},
- add:()=>{const p=data.produtos.find(x=>x.id===val('prod')),qtd=num(val('qtd')),desc=num(val('desc')),freteUn=num(val('frete'));if(!p||qtd<=0||desc<0||desc>100||freteUn<0)return msg('Confira quantidade, desconto e frete.');drafts[tab].itens.push({nome:p.nome,marca:p.marca,cod:p.cod,un:p.un,preco:p.preco,qtd,desc,freteUn});keep()},
+ add:()=>{const d=drafts[tab],preco=num(val('preco')),p=val('prod')==='_novo'?{nome:val('n_nome'),un:val('n_un')||'un',cod:'',marca:d.empresa}:data.produtos.find(x=>x.id===val('prod')),qtd=num(val('qtd')),desc=num(val('desc')),freteUn=num(val('frete'));if(!d.empresa)return msg('Escolha a empresa.');if(!p||!p.nome)return msg('Informe o nome do produto.');if(preco<=0)return msg('Informe o preço.');if(qtd<=0||desc<0||desc>100||freteUn<0)return msg('Confira quantidade, desconto e frete.');drafts[tab].itens.push({nome:p.nome,marca:p.marca,cod:p.cod,un:p.un,preco,qtd,desc,freteUn});keep()},
  rm:v=>{drafts[tab].itens.splice(+v,1);keep()},
  fim:async()=>{const t=tab,d=drafts[t],c=data.clientes.find(x=>x.id===d.cliente);if(!d.empresa||!c||!d.itens.length)return msg('Escolha a empresa, o cliente e adicione itens.');
   const rota=rotasDe(d.empresa)?d.rota:'';if(rotasDe(d.empresa)&&!rota)return msg('Escolha a rota do pedido.');
@@ -218,7 +221,7 @@ const acts={
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||busy)return;const a=b.dataset.a;if(a!=='del'&&a!=='delc'&&a!=='mail')armed='';busy=true;
  const scroll=scrollY;try{await acts[a](b.dataset.v,b);if(a!=='pdf'&&a!=='copy'){render();scrollTo(0,a==='tab'?0:scroll)}}finally{busy=false}});
 document.addEventListener('input',e=>{const f=e.target.dataset.f;if(f&&drafts[tab]){drafts[tab][f]=e.target.value;keep()}});
-document.addEventListener('change',e=>{if(e.target.id==='ano'){ano=e.target.value;render()}if(e.target.id==='mes'){mes=e.target.value;render()}if(e.target.id==='femp'){emp=e.target.value;render()}if(e.target.id==='emp'||e.target.id==='pag')render();if(e.target.id==='arq'&&e.target.files[0])restaurar(e.target.files[0])});
+document.addEventListener('change',e=>{if(e.target.id==='ano'){ano=e.target.value;render()}if(e.target.id==='prod'){const p=data.produtos.find(x=>x.id===e.target.value);$('novo').hidden=!!p;$('preco').value=p?dec(p.preco):''}if(e.target.id==='mes'){mes=e.target.value;render()}if(e.target.id==='femp'){emp=e.target.value;render()}if(e.target.id==='emp'||e.target.id==='pag')render();if(e.target.id==='arq'&&e.target.files[0])restaurar(e.target.files[0])});
 async function restaurar(f){
  try{const n=JSON.parse(await f.text());if(!['clientes','produtos','docs'].every(c=>Array.isArray(n[c])))throw 0;n.marcas||=[];
   const linhas=COLS.flatMap(col=>n[col].map(o=>({col,id:o.id,dados:o})));
@@ -229,7 +232,7 @@ async function restaurar(f){
 async function abrir(){
  document.body.classList.remove('login');
  $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
- try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 9'}
+ try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 10'}
  catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
  render();
 }
