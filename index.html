@@ -159,8 +159,18 @@ async function montar(d,m){
  const cab=[`Data: ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,d.rota&&`Rota: ${d.rota}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`].filter(Boolean);
  p.text(cab,14,49);
  p.autoTable({startY:52+cab.length*5,head:[['Código','Produto','Qtd','Un','Preço','Desc.','Total','Frete/un','Frete']],body:it.map(i=>[i.cod,i.nome,i.qtd,i.un,brl(i.preco),i.desc+'%',brl(sub(i)),brl(i.freteUn||0),brl(fr(i))])});
- let y=p.lastAutoTable.finalY+8;const rod=p.splitTextToSize([...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`,avisoPag(d)&&`Observação: ${avisoPag(d)}`,d.obs&&`Obs.: ${d.obs}`].filter(Boolean).join('\n'),180);
+ let y=p.lastAutoTable.finalY+8;const rod=p.splitTextToSize([...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`].filter(Boolean).join('\n'),180);
  for(const l of rod){if(y>285){p.addPage();y=18}p.text(l,14,y);y+=5}
+ // observações em destaque: negrito sobre faixa amarela
+ const obs=[avisoPag(d),d.obs].filter(Boolean);
+ if(obs.length){
+  p.setFont('helvetica','bold');p.setFontSize(12);
+  y+=3;
+  for(const [n,l] of ['OBSERVAÇÃO:',...obs.flatMap(t=>p.splitTextToSize(t,174))].entries()){
+   if(y>282||(n===0&&y>270)){p.addPage();y=18}
+   p.setFillColor(255,230,120);p.rect(14,y-5,182,7,'F');p.text(l,17,y);y+=7}
+  p.setFont('helvetica','normal');p.setFontSize(10);
+ }
  return p;
 }
 const nomePdf=(d,m)=>`${d.tipo}-${d.num}${m?'-'+m.replace(/[^\p{L}\p{N}]+/gu,'-'):''}.pdf`;
@@ -219,7 +229,7 @@ async function restaurar(f){
 async function abrir(){
  document.body.classList.remove('login');
  $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
- try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 8'}
+ try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 9'}
  catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
  render();
 }
