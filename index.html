@@ -72,7 +72,8 @@ async function del(col,id){
 }
 const total=d=>d.itens.reduce((s,i)=>s+sub(i),0);
 const sub=i=>Math.round(i.qtd*i.preco*(1-i.desc/100)*100)/100;
-const frete=d=>d.itens.reduce((s,i)=>s+(i.frete||0),0);
+const fr=i=>Math.round(i.qtd*(i.freteUn||0)*100)/100;
+const frete=d=>d.itens.reduce((s,i)=>s+fr(i),0);
 const resumo=d=>[`Produtos: ${brl(total(d))}`,`Frete: ${brl(frete(d))}`,`Total geral: ${brl(total(d)+frete(d))}`];
 const marcas=d=>[...new Set(d.itens.map(i=>i.marca))];
 const opts=(a,sel)=>a.map(([v,t])=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(t)}</option>`).join('');
@@ -89,9 +90,9 @@ function form(t){
  <label>Cliente<select id="cli" data-f="cliente"><option value="">Selecione…</option>${opts(byName(data.clientes).map(c=>[c.id,c.nome]),d.cliente)}</select></label>
  <label>Produto<select id="prod">${opts(byName(data.produtos).map(p=>[p.id,`${p.nome} (${p.marca}) · ${brl(p.preco)}/${p.un}`]))}</select></label>
  <div class="g"><label>Quantidade<input id="qtd" inputmode="decimal" value="1"></label><label>Desconto %<input id="desc" inputmode="decimal" value="0"></label></div>
- <label>Frete deste item (R$, valor total)<input id="frete" inputmode="decimal" value="0"></label>
+ <label>Frete por unidade (R$)<input id="frete" inputmode="decimal" value="0"></label>
  <button data-a="add">Adicionar item</button></section>
- <section><h2>Itens</h2>${d.itens.map((i,n)=>`<div class="row"><div>${esc(i.nome)}<div class="mu">${esc(i.marca)} · ${i.qtd} ${esc(i.un)} × ${brl(i.preco)}${i.desc?` · -${i.desc}%`:''} = ${brl(sub(i))}${i.frete?`<br>Frete: ${brl(i.frete)}`:''}</div></div><button data-a="rm" data-v="${n}" aria-label="Remover item">✕</button></div>`).join('')||'<div class="mu">Nenhum item ainda.</div>'}
+ <section><h2>Itens</h2>${d.itens.map((i,n)=>`<div class="row"><div>${esc(i.nome)}<div class="mu">${esc(i.marca)} · ${i.qtd} ${esc(i.un)} × ${brl(i.preco)}${i.desc?` · -${i.desc}%`:''} = ${brl(sub(i))}${i.freteUn?`<br>Frete: ${i.qtd} × ${brl(i.freteUn)} = ${brl(fr(i))}`:''}</div></div><button data-a="rm" data-v="${n}" aria-label="Remover item">✕</button></div>`).join('')||'<div class="mu">Nenhum item ainda.</div>'}
  <div class="mu" style="text-align:right">Produtos: ${brl(total(d))}<br>Frete: ${brl(frete(d))}</div><div class="tot">${brl(total(d)+frete(d))}</div>
  <label>Condição de pagamento<input data-f="pag" id="pag" value="${esc(d.pag)}" placeholder="Ex.: 30/60 dias"></label>
  <label>Observações<textarea data-f="obs" id="obs">${esc(d.obs)}</textarea></label>
@@ -102,7 +103,7 @@ function lista(a){
  return [...a].sort((x,y)=>y.num-x.num).map(d=>`<div class="row"><div><b>Nº ${d.num}</b> · ${esc(d.cli.nome)}<div class="mu">${br(d.data)} · Produtos ${brl(total(d))} · Frete ${brl(frete(d))}</div></div><button data-a="open" data-v="${d.id}">${open===d.id?'Fechar':'Abrir'}</button></div>`+(open===d.id?detalhe(d):'')).join('')||'<div class="mu">Nada por aqui ainda.</div>';
 }
 function detalhe(d){
- return `<div class="mu">${d.itens.map(i=>`${i.qtd} ${esc(i.un)} ${esc(i.nome)}: ${brl(sub(i))}${i.frete?` + frete ${brl(i.frete)}`:''}`).join('<br>')}<br><br>${resumo(d).join('<br>')}</div><div class="acts">
+ return `<div class="mu">${d.itens.map(i=>`${i.qtd} ${esc(i.un)} ${esc(i.nome)}: ${brl(sub(i))}${i.freteUn?` + frete ${brl(fr(i))} (${brl(i.freteUn)}/${esc(i.un)})`:''}`).join('<br>')}<br><br>${resumo(d).join('<br>')}</div><div class="acts">
  ${marcas(d).map(m=>`<button class="p" data-a="pdf" data-v="${d.id}" data-m="${esc(m)}">PDF ${esc(m)}</button><button data-a="copy" data-v="${d.id}" data-m="${esc(m)}">Copiar texto ${esc(m)}</button>`).join('')}
  ${d.tipo==='orcamento'?`<button data-a="pdf" data-v="${d.id}" data-m="">PDF completo (cliente)</button><button data-a="conv" data-v="${d.id}">Virar pedido</button>`:''}
  <button data-a="del" data-v="${d.id}">${armed===d.id?'Toque de novo para excluir':'Excluir'}</button></div>`;
@@ -126,7 +127,7 @@ function cadastros(){
 }
 const titulo=d=>(d.tipo==='pedido'?'Pedido':'Orçamento')+' Nº '+d.num;
 const itensDe=(d,m)=>d.itens.filter(i=>!m||i.marca===m);
-function texto(d,m){const it=itensDe(d,m);return ['Geraldo Representações',`${titulo(d)} - ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`,'',...it.map(i=>`${i.cod?i.cod+' - ':''}${i.nome}: ${i.qtd} ${i.un} x ${brl(i.preco)}${i.desc?` (-${i.desc}%)`:''} = ${brl(sub(i))}${i.frete?` | Frete: ${brl(i.frete)}`:''}`),'',...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`,d.obs&&`Obs.: ${d.obs}`].filter(x=>x||x==='').join('\n')}
+function texto(d,m){const it=itensDe(d,m);return ['Geraldo Representações',`${titulo(d)} - ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`,'',...it.map(i=>`${i.cod?i.cod+' - ':''}${i.nome}: ${i.qtd} ${i.un} x ${brl(i.preco)}${i.desc?` (-${i.desc}%)`:''} = ${brl(sub(i))}${i.freteUn?` | Frete: ${brl(i.freteUn)}/${i.un} = ${brl(fr(i))}`:''}`),'',...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`,d.obs&&`Obs.: ${d.obs}`].filter(x=>x||x==='').join('\n')}
 const logo=new Image();logo.src='logo.png';
 async function pdf(d,m){
  if(!window.jspdf){msg('PDF indisponível aqui. Use "Copiar texto".');return}
@@ -135,7 +136,7 @@ async function pdf(d,m){
  p.setFontSize(16);p.text(titulo(d),14,40);p.setFontSize(10);
  const cab=[`Data: ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`].filter(Boolean);
  p.text(cab,14,49);
- p.autoTable({startY:52+cab.length*5,head:[['Código','Produto','Qtd','Un','Preço','Desc.','Total','Frete']],body:it.map(i=>[i.cod,i.nome,i.qtd,i.un,brl(i.preco),i.desc+'%',brl(sub(i)),brl(i.frete||0)])});
+ p.autoTable({startY:52+cab.length*5,head:[['Código','Produto','Qtd','Un','Preço','Desc.','Total','Frete/un','Frete']],body:it.map(i=>[i.cod,i.nome,i.qtd,i.un,brl(i.preco),i.desc+'%',brl(sub(i)),brl(i.freteUn||0),brl(fr(i))])});
  let y=p.lastAutoTable.finalY+8;const rod=p.splitTextToSize([...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`,d.obs&&`Obs.: ${d.obs}`].filter(Boolean).join('\n'),180);
  for(const l of rod){if(y>285){p.addPage();y=18}p.text(l,14,y);y+=5}
  try{p.save(`${d.tipo}-${d.num}${m?'-'+m.replace(/[^\p{L}\p{N}]+/gu,'-'):''}.pdf`)}catch(e){msg('Download não concluído.')}
@@ -144,7 +145,7 @@ const val=id=>$(id).value.trim();
 let busy=false;
 const acts={
  tab:v=>{tab=v;open=''},
- add:()=>{const p=data.produtos.find(x=>x.id===val('prod')),qtd=num(val('qtd')),desc=num(val('desc')),fr=Math.round(num(val('frete'))*100)/100;if(!p||qtd<=0||desc<0||desc>100||fr<0)return msg('Confira quantidade, desconto e frete.');drafts[tab].itens.push({nome:p.nome,marca:p.marca,cod:p.cod,un:p.un,preco:p.preco,qtd,desc,frete:fr});keep()},
+ add:()=>{const p=data.produtos.find(x=>x.id===val('prod')),qtd=num(val('qtd')),desc=num(val('desc')),freteUn=num(val('frete'));if(!p||qtd<=0||desc<0||desc>100||freteUn<0)return msg('Confira quantidade, desconto e frete.');drafts[tab].itens.push({nome:p.nome,marca:p.marca,cod:p.cod,un:p.un,preco:p.preco,qtd,desc,freteUn});keep()},
  rm:v=>{drafts[tab].itens.splice(+v,1);keep()},
  fim:async()=>{const t=tab,d=drafts[t],c=data.clientes.find(x=>x.id===d.cliente);if(!c||!d.itens.length)return msg('Escolha o cliente e adicione itens.');
   const num_=1+Math.max(0,...data.docs.filter(x=>x.tipo===t).map(x=>x.num));
@@ -176,7 +177,7 @@ async function restaurar(f){
 async function abrir(){
  document.body.classList.remove('login');
  $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
- try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados'}
+ try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 3'}
  catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
  render();
 }
