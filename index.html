@@ -91,7 +91,7 @@ const chave=s=>String(s).trim().toLowerCase();
 const emailDe=m=>data.marcas.find(x=>chave(x.nome)===chave(m))?.email;
 const marcas=d=>[...new Set(d.itens.map(i=>i.marca))];
 const opts=(a,sel)=>a.map(([v,t])=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(t)}</option>`).join('');
-const byName=a=>[...a].sort((x,y)=>x.nome.localeCompare(y.nome));
+const byName=a=>[...a].sort((x,y)=>x.nome.localeCompare(y.nome,'pt-BR',{numeric:true}));
 
 function render(){
  $('nav').innerHTML=[['pedido','Pedido'],['orcamento','Orçamento'],['rel','Relatório'],['cad','Cadastros']].map(([k,t])=>`<button data-a="tab" data-v="${k}" aria-selected="${tab===k}">${t}</button>`).join('');
@@ -232,7 +232,7 @@ async function restaurar(f){
 async function abrir(){
  document.body.classList.remove('login');
  $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
- try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 10'}
+ try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 11'}
  catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
  render();
 }
