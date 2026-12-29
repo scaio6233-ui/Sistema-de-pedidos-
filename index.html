@@ -113,7 +113,7 @@ function form(t){
  <div id="novo" class="g"${prods.length?' hidden':''}><label>Nome do produto<input id="n_nome"></label><label>Unidade<input id="n_un" value="un"></label></div>
  <label>Preço unitário (R$)<input id="preco" inputmode="decimal" value="${prods.length?dec(prods[0].preco):''}"></label>
  <div class="g"><label>Quantidade<input id="qtd" inputmode="decimal" value="1"></label><label>Desconto %<input id="desc" inputmode="decimal" value="0"></label></div>
- <label>Frete por unidade (R$)<input id="frete" inputmode="decimal" value="0"></label>
+ <label>Frete por unidade (R$)<input id="frete" inputmode="decimal" value="${prods[0]?.frete?dec(prods[0].frete):'0'}"></label>
  <button data-a="add">Adicionar item</button></section>
  <section><h2>Itens</h2>${d.itens.map((i,n)=>`<div class="row"><div>${esc(i.nome)}<div class="mu">${esc(i.marca)} · ${i.qtd} ${esc(i.un)} × ${brl(i.preco)}${i.desc?` · -${i.desc}%`:''} = ${brl(sub(i))}${i.freteUn?`<br>Frete: ${i.qtd} × ${brl(i.freteUn)} = ${brl(fr(i))}`:''}</div></div><button data-a="rm" data-v="${n}" aria-label="Remover item">✕</button></div>`).join('')||'<div class="mu">Nenhum item ainda.</div>'}
  <div class="mu" style="text-align:right">Produtos: ${brl(total(d))}<br>Frete: ${brl(frete(d))}</div><div class="tot">${brl(total(d)+frete(d))}</div>
@@ -148,7 +148,7 @@ function cadastros(){
  const item=(c,o,info)=>`<div class="row"><div>${esc(o.nome)}<div class="mu">${esc(info)}</div></div><button data-a="delc" data-c="${c}" data-v="${o.id}">${armed===o.id?'Confirmar':'Excluir'}</button></div>`;
  return `<section><h2>Empresas</h2><div class="g"><label>Empresa<input id="m_nome"></label><label>E-mail (opcional)<input id="m_email" type="email" autocapitalize="none"></label></div><button class="p" data-a="mrc">Salvar empresa</button><div class="mu">Para trocar o e-mail, salve de novo com o mesmo nome.</div>${byName(data.marcas).map(m=>item('marcas',m,m.email||'Sem e-mail (envio manual)')).join('')}</section>
  <section><h2>Novo cliente</h2><label>Nome<input id="c_nome"></label><div class="g"><label>CNPJ<input id="c_cnpj"></label><label>Cidade<input id="c_cid"></label></div><button class="p" data-a="cli">Salvar cliente</button>${byName(data.clientes).map(c=>item('clientes',c,[c.cnpj,c.cidade].filter(Boolean).join(' · '))).join('')}</section>
- <section><h2>Novo produto</h2><label>Nome<input id="p_nome"></label><div class="g"><label>Empresa<select id="p_marca"><option value="">Selecione…</option>${opts(byName(data.marcas).map(m=>[m.nome,m.nome]))}</select></label><label>Código<input id="p_cod"></label><label>Unidade<input id="p_un" value="un"></label><label>Preço (R$)<input id="p_preco" inputmode="decimal"></label></div><button class="p" data-a="prd">Salvar produto</button>${byName(data.produtos).map(p=>item('produtos',p,`${p.marca} · ${brl(p.preco)}/${p.un}`)).join('')}</section>
+ <section><h2>Novo produto</h2><label>Nome<input id="p_nome"></label><div class="g"><label>Empresa<select id="p_marca"><option value="">Selecione…</option>${opts(byName(data.marcas).map(m=>[m.nome,m.nome]))}</select></label><label>Código<input id="p_cod"></label><label>Unidade<input id="p_un" value="un"></label><label>Preço (R$)<input id="p_preco" inputmode="decimal"></label><label>Frete por un. (R$)<input id="p_frete" inputmode="decimal" value="0"></label></div><button class="p" data-a="prd">Salvar produto</button>${byName(data.produtos).map(p=>item('produtos',p,`${p.marca} · ${brl(p.preco)}/${p.un}`)).join('')}</section>
  <section><h2>Cópia de segurança</h2><div class="mu">Os dados ficam no banco online. Baixe uma cópia de vez em quando.</div><div class="acts"><button data-a="bkp">Baixar cópia</button></div><label>Restaurar cópia (adiciona e atualiza os registros)<input type="file" id="arq" accept=".json"></label></section>
  <section><button data-a="sair">Sair da conta</button></section>`;
 }
@@ -226,7 +226,7 @@ const acts={
  del:async v=>{if(armed!==v){armed=v;return}armed='';await del('docs',v)},
  delc:async(v,b)=>{if(armed!==v){armed=v;return}armed='';await del(b.dataset.c,v)},
  cli:async()=>{if(!val('c_nome'))return msg('Informe o nome.');await save('clientes',{id:uid(),nome:val('c_nome'),cnpj:val('c_cnpj'),cidade:val('c_cid')})&&msg('Cliente salvo.')},
- prd:async()=>{if(!val('p_nome')||!val('p_marca')||num(val('p_preco'))<=0)return msg('Informe nome, empresa e preço.');await save('produtos',{id:uid(),nome:val('p_nome'),marca:val('p_marca'),cod:val('p_cod'),un:val('p_un')||'un',preco:num(val('p_preco'))})&&msg('Produto salvo.')},
+ prd:async()=>{if(!val('p_nome')||!val('p_marca')||num(val('p_preco'))<=0)return msg('Informe nome, empresa e preço.');await save('produtos',{id:uid(),nome:val('p_nome'),marca:val('p_marca'),cod:val('p_cod'),un:val('p_un')||'un',preco:num(val('p_preco')),frete:num(val('p_frete'))})&&msg('Produto salvo.')},
  sair:async()=>{await sb.auth.signOut();localStorage.removeItem('rascunhos');location.reload()},
  bkp:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=`backup-pedidos-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)},
  ex:async()=>{if(!data.clientes.length)await save('clientes',{id:uid(),nome:'Cliente Exemplo',cnpj:'',cidade:'Cidade Exemplo'});if(!data.produtos.length)for(const [nome,marca,un,preco] of [['Cimento 50 kg (exemplo)','Marca A','sc',38.9],['Argamassa 20 kg (exemplo)','Marca A','sc',21.5],['Tubo PVC 100 mm (exemplo)','Marca B','br',72]])await save('produtos',{id:uid(),nome,marca,un,preco,cod:''})}
@@ -234,7 +234,7 @@ const acts={
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||busy)return;const a=b.dataset.a;if(a!=='del'&&a!=='delc'&&a!=='mail')armed='';busy=true;
  const scroll=scrollY;try{await acts[a](b.dataset.v,b);if(a!=='pdf'&&a!=='copy'&&a!=='zap'){render();scrollTo(0,a==='tab'?0:scroll)}}finally{busy=false}});
 document.addEventListener('input',e=>{const f=e.target.dataset.f;if(f&&drafts[tab]){drafts[tab][f]=e.target.value;keep()}});
-document.addEventListener('change',e=>{if(e.target.id==='ano'){ano=e.target.value;render()}if(e.target.id==='prod'){const p=data.produtos.find(x=>x.id===e.target.value);$('novo').hidden=!!p;$('preco').value=p?dec(p.preco):''}if(e.target.id==='mes'){mes=e.target.value;render()}if(e.target.id==='femp'){emp=e.target.value;render()}if(e.target.id==='cli'){drafts[tab].cnpj=data.clientes.find(c=>c.id===e.target.value)?.cnpj||'';$('cnpj').value=drafts[tab].cnpj;keep()}if(e.target.id==='emp'||e.target.id==='pag')render();if(e.target.id==='arq'&&e.target.files[0])restaurar(e.target.files[0])});
+document.addEventListener('change',e=>{if(e.target.id==='ano'){ano=e.target.value;render()}if(e.target.id==='prod'){const p=data.produtos.find(x=>x.id===e.target.value);$('novo').hidden=!!p;$('preco').value=p?dec(p.preco):'';$('frete').value=p?.frete?dec(p.frete):'0'}if(e.target.id==='mes'){mes=e.target.value;render()}if(e.target.id==='femp'){emp=e.target.value;render()}if(e.target.id==='cli'){drafts[tab].cnpj=data.clientes.find(c=>c.id===e.target.value)?.cnpj||'';$('cnpj').value=drafts[tab].cnpj;keep()}if(e.target.id==='emp'||e.target.id==='pag')render();if(e.target.id==='arq'&&e.target.files[0])restaurar(e.target.files[0])});
 async function restaurar(f){
  try{const n=JSON.parse(await f.text());if(!['clientes','produtos','docs'].every(c=>Array.isArray(n[c])))throw 0;n.marcas||=[];
   const linhas=COLS.flatMap(col=>n[col].map(o=>({col,id:o.id,dados:o})));
@@ -245,7 +245,7 @@ async function restaurar(f){
 async function abrir(){
  document.body.classList.remove('login');
  $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
- try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 14'}
+ try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 15'}
  catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
  render();
 }
