@@ -164,13 +164,34 @@ const titulo=d=>(d.tipo==='pedido'?'Pedido':'Orçamento')+' Nº '+d.num;
 const itensDe=(d,m)=>d.itens.filter(i=>!m||i.marca===m);
 function texto(d,m){const it=itensDe(d,m);return ['Geraldo Representações',`${titulo(d)} - ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,d.rota&&`${rotulo(d.empresa)}: ${d.rota}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`,d.cli.end&&`Endereço: ${d.cli.end}`,d.cli.tel&&`Telefone: ${d.cli.tel}`,d.cli.contato&&`Contato: ${d.cli.contato}`,'',...it.map(i=>`${i.cod?i.cod+' - ':''}${i.nome}: ${i.qtd} ${i.un} x ${brl(i.preco)}${i.desc?` (-${i.desc}%)`:''} = ${brl(sub(i))}${i.freteUn?` | Frete: ${brl(i.freteUn)}/${i.un} = ${brl(fr(i))}`:''}`),'',...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`,avisoPag(d)&&`Observação: ${avisoPag(d)}`,d.obs&&`Obs.: ${d.obs}`].filter(x=>x||x==='').join('\n')}
 const logo=new Image();logo.src='logo.png';
+// tabela do PDF: colunas numéricas com largura fixa, alinhadas à direita e sem quebra
+const n2=v=>(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+function tabela(p,it,startY){
+ const cols=[
+  it.some(i=>i.cod)&&['Código',16,'left',i=>i.cod||''],
+  ['Produto',null,'left',i=>i.nome],
+  ['Qtd',13,'right',i=>Number(i.qtd).toLocaleString('pt-BR')],
+  ['Un',13,'center',i=>i.un],
+  ['Preço (R$)',21,'right',i=>n2(i.preco)],
+  it.some(i=>Number(i.desc))&&['Desc.',12,'right',i=>(Number(i.desc)||0).toLocaleString('pt-BR')+'%'],
+  ['Total (R$)',23,'right',i=>n2(sub(i))],
+  ['Frete un.',18,'right',i=>n2(i.freteUn)],
+  ['Frete (R$)',21,'right',i=>n2(fr(i))]].filter(Boolean);
+ p.autoTable({startY,margin:{left:14,right:14},theme:'grid',
+  head:[cols.map(c=>c[0])],body:it.map(i=>cols.map(c=>c[3](i))),
+  styles:{fontSize:8,cellPadding:1.5,valign:'middle',overflow:'linebreak'},
+  headStyles:{fillColor:[41,128,185],textColor:255},
+  alternateRowStyles:{fillColor:[245,245,245]},
+  columnStyles:Object.fromEntries(cols.map((c,k)=>[k,{halign:c[2],...(c[1]?{cellWidth:c[1]}:{})}])),
+  didParseCell:h=>{if(h.section==='head')h.cell.styles.halign=cols[h.column.index][2]}});
+}
 async function montar(d,m){
  const p=new jspdf.jsPDF(),it=itensDe(d,m);
  try{await logo.decode();p.addImage(logo,'PNG',14,8,62,62*logo.naturalHeight/logo.naturalWidth)}catch(e){msg('Logo não carregou; PDF gerado sem ela.')}
  p.setFontSize(16);p.text(titulo(d),14,40);p.setFontSize(10);
  const cab=[`Data: ${br(d.data)}`,`Representante: Geraldo Silva`,m&&`Empresa: ${m}`,d.rota&&`${rotulo(d.empresa)}: ${d.rota}`,`Cliente: ${d.cli.nome}`,d.cli.cnpj&&`CNPJ: ${d.cli.cnpj}`,d.cli.cidade&&`Cidade: ${d.cli.cidade}`,d.cli.end&&`Endereço: ${d.cli.end}`,d.cli.tel&&`Telefone: ${d.cli.tel}`,d.cli.contato&&`Contato: ${d.cli.contato}`].filter(Boolean);
  p.text(cab,14,49);
- p.autoTable({startY:52+cab.length*5,head:[['Código','Produto','Qtd','Un','Preço','Desc.','Total','Frete/un','Frete']],body:it.map(i=>[i.cod,i.nome,i.qtd,i.un,brl(i.preco),i.desc+'%',brl(sub(i)),brl(i.freteUn||0),brl(fr(i))])});
+ tabela(p,it,52+cab.length*5);
  let y=p.lastAutoTable.finalY+8;const rod=p.splitTextToSize([...resumo({itens:it}),d.pag&&`Pagamento: ${d.pag}`].filter(Boolean).join('\n'),180);
  for(const l of rod){if(y>285){p.addPage();y=18}p.text(l,14,y);y+=5}
  // observações em destaque: negrito sobre faixa amarela
@@ -253,7 +274,7 @@ async function restaurar(f){
 async function abrir(){
  document.body.classList.remove('login');
  $('login').hidden=true;$('nav').hidden=false;$('app').hidden=false;$('st').textContent='Carregando…';
- try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 19'}
+ try{await carregar();ready=true;$('st').textContent='Conectado ao banco de dados · versão 20'}
  catch(e){ready=false;$('st').textContent='Erro ao carregar. Verifique a internet e a configuração do banco.'}
  render();
 }
